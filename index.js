@@ -23,9 +23,47 @@ app.get('/',(req,res)=>{
 io.on('connection',(uniquesocket)=>{
   console.log('New user connected');
 
-    uniquesocket.on('churan',()=>{
-      console.log("churan received");
-      io.emit("churan paapdi");
+  if(!players.white){
+    players.white=uniquesocket.id;
+    uniquesocket.emit('player color','w');
+  }
+  else if(!players.black){
+    players.black=uniquesocket.id;
+    uniquesocket.emit('player color','b');
+  }
+  else{
+    uniquesocket.emit('spectator');
+  }
+
+    uniquesocket.on('disconnect',()=>{
+      if(uniquesocket.id===players.white){
+        delete players.white;
+      }
+      else if(uniquesocket.id===players.black){
+        delete players.black;
+      }
+    })
+
+    uniquesocket.on('move',(move)=>{
+      try{
+        if(chess.turn()==='W' && uniquesocket.id!== players.white)
+        {
+          return;
+        }
+        if(chess.turn()==='B' && uniquesocket.id!== players.black)
+        {
+          return;
+        }
+
+        const result=chess.move(move);
+        if(result){
+          currentplayer=chess.turn();
+          io.emit('move',move);
+        }
+      }
+      catch(err){
+
+      }
     })
 
 })
