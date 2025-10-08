@@ -1,83 +1,44 @@
-const express=require('express');
-const http=require('http');
-const app=express();
-const socket=require('socket.io');
-const path=require('path');
-const {Chess}=require('chess.js');
+import express from "express";
+import http from "http";
+import { Server } from "socket.io";
+import path from "path";
+import { fileURLToPath } from "url";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
-const server=http.createServer(app);
-const io=socket(server);
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
 
-const chess=new Chess();
-let players={};
-let currentplayer='W';
+app.use(express.static(path.join(__dirname, "public")));
 
-app.set('view-engine','ejs');
-app.use(express.static(path.join(__dirname,'public')));
+let players = { white: null, black: null };
+let boardstate = null;
 
-app.get('/',(req,res)=>{
-  res.render('index.ejs');
-})
-
-io.on('connection',(uniquesocket)=>{
-  console.log('New user connected');
-
-  if(!players.white){
-    players.white=uniquesocket.id;
-    uniquesocket.emit('player color','w');
-  }
-  else if(!players.black){
-    players.black=uniquesocket.id;
-    uniquesocket.emit('player color','b');
-  }
-  else{
-    uniquesocket.emit('spectator');
+io.on("connection", (socket) => {
+  if (!players.white) {
+    players.white = socket.id;
+    socket.emit("playerRole", "white");
+  } else if (!players.black) {
+    players.black = socket.id;
+    socket.emit("playerRole", "black");
+  } else {
+    socket.emit("playerRole", "spectator");
   }
 
-    uniquesocket.on('disconnect',()=>{
-      if(uniquesocket.id===players.white){
-        delete players.white;
-      }
-      else if(uniquesocket.id===players.black){
-        delete players.black;
-      }
-    })
+  if (boardstate) socket.emit("boardstate", boardstate);
 
-    uniquesocket.on('move',(move)=>{
-      try{
-        if(chess.turn()==='W' && uniquesocket.id!== players.white)
-        {
-          return;
-        }
-        if(chess.turn()==='B' && uniquesocket.id!== players.black)
-        {
-          return;
-        }
+  socket.on("move", (move) => {
+    socket.broadcast.emit("move", move);
+  });
 
-        const result=chess.move(move);
-        if(result){
-          currentplayer=chess.turn();
-          io.emit('move',move);
-        }
-      }
-      catch(err){
+  socket.on("disconnect", () => {
+    if (socket.id === players.white) players.white = null;
+    else if (socket.id === players.black) players.black = null;
+  });
+});
 
-      }
-    })
-
-})
-
-const port=3000;
-server.listen(port,()=>{
-  console.log(`Server is running on port http://localhost:${port}`);
-})
-
-
-
-
-
-
-
-
-
+server.listen(3000, () =>
+  console.log("✅ Server running on http://localhost:3000")
+);
